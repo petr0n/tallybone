@@ -5,7 +5,7 @@
 // the copy-to-clipboard pill, and main.js's boot-time parser. If they ever
 // disagree, scanned links silently stop working, so pin the round trip here.
 import assert from 'node:assert';
-import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET , wonThisRound, suggestedNextDouble, roundsSoFar } from './game-state.js';
+import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET , wonThisRound, suggestedNextDouble, roundsSoFar, describeLogEntry } from './game-state.js';
 
 {
   // Under node there is no `location`, so config.js falls back to the prod base.
@@ -91,4 +91,17 @@ import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET , wonThis
   const all = Array.from({ length: 13 }, (_, d) => ({ round: d + 1, double: d, scores: {} }));
   assert.strictEqual(suggestedNextDouble({ ...g, history: all }), 9, 'all used: one below current');
   console.log('roundsSoFar + suggestedNextDouble: skips played doubles: PASS');
+}
+
+// --- game log sentences ------------------------------------------------------
+{
+  const players = [{ id: 'a', name: 'Rosa' }, { id: 'b', name: 'Dee', removed: true }];
+  const say = (intent, extra = {}) => describeLogEntry({ actor: 'a', result: 'ok', round: 3, intent, ...extra }, players);
+  assert.deepStrictEqual(say({ t: 'turnIn', total: 82, round: 3 }), { who: 'Rosa', what: 'turned in 82 for round 3', refused: null });
+  assert.strictEqual(say({ t: 'turnIn', total: 0 }).what, 'went out in round 3');
+  assert.strictEqual(say({ t: 'pickDouble', d: 10, round: 3 }).what, 'started round 4 on 10/10');
+  assert.strictEqual(say({ t: 'setScore', id: 'b', total: 35, round: 2 }).what, "set Dee's round 2 score to 35", 'removed players stay named');
+  assert.strictEqual(say({ t: 'pickDouble', d: 10, round: 3 }, { result: 'stale_round' }).refused, 'ignored: a repeat or out-of-date tap');
+  assert.strictEqual(describeLogEntry({ actor: 'zz', result: 'ok', round: 1, intent: { t: 'leave' } }, players).who, 'Someone');
+  console.log('describeLogEntry: plain sentences, refusals explained: PASS');
 }

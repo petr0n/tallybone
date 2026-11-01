@@ -146,3 +146,42 @@ export function finalRanked(game) {
 export function wonThisRound(p) {
   return Boolean(p && p.you && p.total !== null && p.last === 0);
 }
+
+// ---------- game log ----------
+// One server log row -> a sentence for the manager's Game log screen.
+// `entry` = { at, actor, intent, result, round } where `round` is the round the
+// table was on when the action arrived; `players` includes removed players, so
+// someone who left is still named.
+const REFUSED = {
+  stale_round: 'ignored: a repeat or out-of-date tap',
+  round_closed: 'refused: that round already had a score',
+  bad_phase: 'refused: not possible at that moment',
+  not_manager: 'refused: manager only',
+  name_taken: 'refused: name already taken',
+};
+
+export function describeLogEntry(entry, players) {
+  const nameOf = (id) => (players.find((p) => p.id === id) || {}).name || 'Someone';
+  const i = entry.intent || {};
+  const r = i.round ?? entry.round;
+  const dbl = (d) => `${d}/${d}`;
+  const what = {
+    join: () => `joined as ${i.name}`,
+    startRound: () => `started round 1 on ${dbl(i.d ?? 12)}`,
+    pickDouble: () => `started round ${r + 1} on ${dbl(i.d)}`,
+    setDouble: () => `changed round ${entry.round}'s double to ${dbl(i.d)}`,
+    undoRound: () => `undid round ${r}`,
+    turnIn: () => (i.total === 0 ? `went out in round ${r}` : `turned in ${i.total} for round ${r}`),
+    setScore: () => `set ${nameOf(i.id)}'s round ${r} score to ${i.total}`,
+    removePlayer: () => `removed ${nameOf(i.id)}`,
+    leave: () => 'left the table',
+    reopenRound: () => `reopened round ${entry.round}`,
+    callGame: () => 'called the game',
+    runItBack: () => 'started a rematch',
+  }[i.t];
+  return {
+    who: nameOf(entry.actor),
+    what: what ? what() : i.t || 'did something',
+    refused: entry.result === 'ok' ? null : (REFUSED[entry.result] || `refused: ${entry.result}`),
+  };
+}

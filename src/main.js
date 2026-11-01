@@ -18,7 +18,7 @@ import { renderReview } from './screens/review.js';
 import { renderSubmitted } from './screens/submitted.js';
 import { renderDenied, renderEmpty, renderUnavailable, renderCameraBlocked, renderScannerStuck } from './screens/fallback.js';
 import { renderHome, renderRules, renderCreate, renderJoin, renderLobby } from './screens/game-setup.js';
-import { renderRound, renderSubmit, renderStandings, renderManager, renderOver, renderPickDouble, renderRoundDetail, renderFixScore } from './screens/game-play.js';
+import { renderRound, renderSubmit, renderStandings, renderManager, renderOver, renderPickDouble, renderRoundDetail, renderFixScore, renderGameLog } from './screens/game-play.js';
 import { mintCode, suggestedNextDouble, viewGame, scoredPlayers, joinUrl, joinCodeFromUrl } from './game-state.js';
 import { brandLockup } from './brand.js';
 import { html } from './dom.js';
@@ -413,6 +413,7 @@ function showStandings() {
     onManager: () => navGo(showManager),
     onStartNext: () => navGo(showPickDouble),
     onDetail: () => navGo(showRoundDetail),
+    onEditCell: (round, id) => navGo(makeShowFixScore(id, round)),
     onLeave: leaveTable,
   }));
   play(before, rowsById());
@@ -425,15 +426,19 @@ function showRoundDetail() {
 }
 // Deliberately NOT registered for liveRepaint: the manager is typing a number,
 // and a snapshot from anyone else turning in would wipe the field mid-entry.
-function makeShowFixScore(playerId) {
-  const round = view().roundNum;   // the round this entry is for, fixed on open
+// `round` given = a finished round being corrected (from the round-by-round
+// grid); otherwise the current round, fixed when the screen opens.
+function makeShowFixScore(playerId, round = view().roundNum) {
   return function showFixScore() {
     const g = view();
     const player = scoredPlayers(g).find((p) => p.id === playerId);
     if (!player) { navBack(); return; }
+    const past = (g.history || []).find((h) => h.round === round);
     mount(renderFixScore({
       game: g,
       player,
+      round,
+      value: past ? (past.scores[playerId] ?? null) : undefined,
       onBack: navBack,
       onRules: () => navGo(showRules),
       onSave: (total) => { send({ t: 'setScore', id: playerId, total, round }); navBack(); },
@@ -456,7 +461,18 @@ function showManager() {
     onRemove: (id) => send({ t: 'removePlayer', id }),
     onCallGame: () => send({ t: 'callGame' }),     // phase -> over routes everyone
     onFixScore: (id) => navGo(makeShowFixScore(id)),
+    onGameLog: () => navGo(showGameLog),
   }));
+}
+// Manager's Game log. Asks the server on open and again whenever the game
+// changes while it is showing, so it stays current.
+let gameLog = null;
+net.onLog((entries) => { gameLog = entries; if (liveRepaint === showGameLog) paintGameLog(); });
+function paintGameLog() { mount(renderGameLog({ game: view(), entries: gameLog, onBack: navBack, onRules: () => navGo(showRules) })); }
+function showGameLog() {
+  liveRepaint = showGameLog;
+  paintGameLog();
+  net.send({ t: 'getLog' });
 }
 function showOver() {
   scanning = false;
@@ -467,6 +483,7 @@ function showOver() {
     onRules: () => navGo(showRules),
     onRunItBack: () => send({ t: 'runItBack' }),   // phase -> lobby routes everyone
     onHome: leaveGame,
+    onEditCell: (round, id) => navGo(makeShowFixScore(id, round)),
   }));
 }
 function makeShowGameSubmit(tiles) {

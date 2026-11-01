@@ -30,6 +30,12 @@ export class GameRoom extends DurableObject {
       this.game = (await ctx.storage.get('game')) || null;
       this.tokens = (await ctx.storage.get('tokens')) || {};
       this.devices = (await ctx.storage.get('devices')) || {};
+      // Every action, accepted or refused, one row each and never rewritten. The
+      // game object only holds the latest state; this is how it got there, so a
+      // mix-up (table 98QQH) can be rebuilt from the record instead of guessed.
+      ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS log (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, actor TEXT,
+        intent TEXT NOT NULL, result TEXT NOT NULL, round INTEGER)`);
     });
   }
 
@@ -115,6 +121,7 @@ export class GameRoom extends DurableObject {
       // the lobby so it cannot take a game in progress.
       const { game, error } = applyIntent(
         this.game, { t: 'join', id: playerId, name: msg.name, creator: Boolean(msg.creator) }, playerId);
+      this.record(playerId, { t: 'join', name: msg.name, creator: Boolean(msg.creator) }, error);
       if (error) return send(ws, { t: 'error', code: error });
       this.game = game;
       this.tokens[token] = playerId;
@@ -128,7 +135,18 @@ export class GameRoom extends DurableObject {
     // Every other intent is authorized by the socket's persisted playerId.
     const actorId = (ws.deserializeAttachment() || {}).playerId;
     if (!actorId) return send(ws, { t: 'error', code: 'not_joined' });
+
+    // The manager reads the game log. Not an intent: changes nothing, not logged.
+    if (msg.t === 'getLog') {
+      if (actorId !== this.game.managerId) return send(ws, { t: 'error', code: 'not_manager' });
+      const entries = this.ctx.storage.sql
+        .exec('SELECT seq, at, actor, intent, result, round FROM log ORDER BY seq DESC LIMIT 500')
+        .toArray().map((r) => ({ ...r, intent: JSON.parse(r.intent) }));
+      return send(ws, { t: 'log', entries });
+    }
+
     const { game, error } = applyIntent(this.game, msg, actorId);
+    this.record(actorId, msg, error);
     if (error) return send(ws, { t: 'error', code: error });
     this.game = game;
     await this.persist();
@@ -147,6 +165,15 @@ export class GameRoom extends DurableObject {
     const a = ws.deserializeAttachment() || {};
     ws.serializeAttachment({ ...a, playerId });
     if (a.device && playerId) this.devices[a.device] = playerId;
+  }
+
+  // Append one action to the log. Capped at the newest 5000 rows per game, far
+  // more than a night of play, so a code that lives for months stays small.
+  record(actor, intent, error) {
+    const sql = this.ctx.storage.sql;
+    sql.exec('INSERT INTO log (at, actor, intent, result, round) VALUES (?, ?, ?, ?, ?)',
+      Date.now(), actor || null, JSON.stringify(intent), error || 'ok', this.game ? this.game.roundNum : null);
+    sql.exec('DELETE FROM log WHERE seq <= (SELECT MAX(seq) FROM log) - 5000');
   }
 
   roleOf(playerId) {

@@ -334,3 +334,33 @@ test('a scan finished after the next round started counts for the round it was f
   await expect(deeRow.locator('td').nth(1)).toHaveText(String(total));        // R1 column
   await expect(rosa.page.locator('[data-pid]').filter({ hasText: 'Dee' })).toContainText('STILL SCANNING'); // owes round 2
 });
+
+// Table 98QQH's round 3 was missing three scores. The manager fills a finished
+// round from the round-by-round grid, and the Game log shows how it got there.
+test('the manager fills a missing past score from the grid, and the game log records it', async ({ browser }) => {
+  const rosa = await newPhone(browser), dee = await newPhone(browser);
+  const code = await createGame(rosa.page, 'Rosa');
+  await joinGame(dee.page, code, 'Dee');
+  await startRound(rosa.page);
+  await winRound(rosa.page);                                            // Dee never turns in round 1
+  await rosa.page.getByRole('button', { name: /Start round 2$/ }).click();
+  await rosa.page.getByRole('button', { name: /Start round 2 on/ }).click();
+  await rosa.page.getByText('Scores', { exact: true }).click();
+
+  const missing = rosa.page.locator('td[data-round="1"]').filter({ hasText: '—' });
+  await missing.click();                                                // Dee's empty round-1 cell
+  await expect(rosa.page.getByText(/ROUND 1 · NO SCORE YET/)).toBeVisible();
+  await rosa.page.locator('input[type=number]').fill('33');
+  await rosa.page.getByRole('button', { name: 'Save this score' }).click();
+  await expect(rosa.page.locator('td[data-round="1"]').filter({ hasText: '33' })).toBeVisible();
+  await expect(rosa.page.locator('[data-pid]').filter({ hasText: 'Dee' })).toContainText('33');  // her total
+  await dee.page.getByText('Scores', { exact: true }).click();                                     // Dee sees the grid…
+  await expect(dee.page.getByText('ROUND BY ROUND')).toBeVisible();
+  await expect(dee.page.locator('td[data-round]')).toHaveCount(0);                                 // …but cannot edit it
+
+  await rosa.page.getByText('⚙').click();
+  await rosa.page.getByRole('button', { name: /Game log/ }).click();
+  await expect(rosa.page.getByText("set Dee's round 1 score to 33")).toBeVisible();
+  await expect(rosa.page.getByText('started round 2 on 11/11')).toBeVisible();
+  await expect(rosa.page.getByText('went out in round 1')).toBeVisible();
+});

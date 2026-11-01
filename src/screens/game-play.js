@@ -7,7 +7,7 @@ import { handTotal } from '../scoring.js';
 import { enter, enterIfNew, isNew, reducedMotion } from '../motion.js';
 import { helpIcon, leaveLink } from '../components/ui.js';
 import { tallyMark } from '../brand.js';
-import { initials, seated, scoredPlayers, ranked, finalRanked, wonThisRound, roundsSoFar, usedDoubles, SEAT_TOKENS } from '../game-state.js';
+import { initials, seated, scoredPlayers, ranked, finalRanked, wonThisRound, roundsSoFar, usedDoubles, describeLogEntry, SEAT_TOKENS } from '../game-state.js';
 
 const NUM_WORD = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE'];
 
@@ -198,28 +198,39 @@ export function renderRoundDetail({ game, onBack, onRules } = {}) {
 // player in the caller's order. "—" = never turned in (not the same as 0, went
 // out); blank = not at the table yet. Scrolls sideways inside its own card, so a
 // long game never widens the page.
-function roundsTable(game, rows, dark) {
+// `onCell(round, playerId)`, given only to the manager, makes every cell a
+// player sat in tappable — the way to fill or correct a finished round.
+function roundsTable(game, rows, dark, onCell) {
   const rounds = roundsSoFar(game);
   const fg = dark ? 'var(--secondary-on-dark)' : 'var(--ink)';
   const dim = dark ? 'var(--dismissed-text)' : 'var(--disabled-text)';
   const cell = 'padding:6px 8px;text-align:center;white-space:nowrap;';
   const head = rounds.map((r) =>
     `<th style="${cell}font-weight:400;"><div style="font-family:var(--font-mono);font-size:10px;letter-spacing:0.12em;color:${dim};">R${r.round}</div><div style="font-family:var(--font-mono);font-size:11px;color:${fg};">${r.double}/${r.double}</div></th>`).join('');
+  const tap = onCell ? 'cursor:pointer;text-decoration:underline dotted;text-underline-offset:4px;' : '';
   const body = rows.map((p) => '<tr>' +
     `<td style="${cell}text-align:left;position:sticky;left:0;background:${dark ? 'linear-gradient(rgba(242,235,213,0.07),rgba(242,235,213,0.07)),var(--ink)' : 'var(--bone)'};font-weight:700;font-size:13px;color:${fg};">${initials(p.name)}</td>` +
     rounds.map((r) => {
       const v = r.scores[p.id];
       if (v === undefined) return `<td style="${cell}"></td>`;
-      if (v === null) return `<td style="${cell}font-family:var(--font-display);font-size:17px;color:${dim};">—</td>`;
-      return `<td style="${cell}font-family:var(--font-display);font-size:17px;color:${v === 0 ? (dark ? 'var(--sky)' : 'var(--link)') : fg};">${v}</td>`;
+      const at = onCell ? ` class="tb-press" data-round="${r.round}" data-player="${p.id}"` : '';
+      if (v === null) return `<td${at} style="${cell}${tap}font-family:var(--font-display);font-size:17px;color:${dim};">—</td>`;
+      return `<td${at} style="${cell}${tap}font-family:var(--font-display);font-size:17px;color:${v === 0 ? (dark ? 'var(--sky)' : 'var(--link)') : fg};">${v}</td>`;
     }).join('') + '</tr>').join('');
-  return html(
+  const wrap = html(
     `<div style="flex:none;overflow-x:auto;border-radius:14px;${dark ? 'background:rgba(242,235,213,0.07);' : 'background:var(--bone);border:var(--ol-base) solid var(--ink);'}padding:8px 6px;">` +
     `<div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.18em;color:${dark ? 'var(--secondary-on-dark)' : 'var(--secondary-light-1)'};padding:2px 8px 6px;position:sticky;left:0;">ROUND BY ROUND</div>` +
-    `<table style="border-collapse:collapse;"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table></div>`);
+    `<table style="border-collapse:collapse;"><thead><tr><th></th>${head}</tr></thead><tbody>${body}</tbody></table>` +
+    (onCell ? `<div style="font-size:12.5px;color:${dim};padding:6px 8px 2px;position:sticky;left:0;">Tap a score to fix it.</div>` : '') +
+    '</div>');
+  if (onCell) wrap.addEventListener('click', (e) => {
+    const td = e.target.closest('td[data-round]');
+    if (td) onCell(Number(td.dataset.round), td.dataset.player);
+  });
+  return wrap;
 }
 
-export function renderStandings({ game, canManage, onBack, onManager, onStartNext, onDetail, onRules, onLeave } = {}) {
+export function renderStandings({ game, canManage, onBack, onManager, onStartNext, onDetail, onRules, onLeave, onEditCell } = {}) {
   const rows = ranked(game);
   const winOverlay = roundWinOverlay(game, rows);
   const pending = rows.filter((p) => p.total === null);
@@ -262,7 +273,7 @@ export function renderStandings({ game, canManage, onBack, onManager, onStartNex
   });
 
   // Round 1's numbers are already the totals; the grid earns its place from round 2.
-  if (game.roundNum > 1) body.appendChild(roundsTable(game, rows, false));
+  if (game.roundNum > 1) body.appendChild(roundsTable(game, rows, false, canManage ? onEditCell : null));
 
   const detail = html('<div class="tb-press" style="cursor:pointer;background:var(--bone);border:var(--ol-base) solid var(--ink);border-radius:14px;padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex:none;margin-top:4px;"><div style="display:flex;flex-direction:column;gap:2px;"><div style="font-weight:700;font-size:15px;">Round ' + game.roundNum + ' detail</div><div style="font-family:var(--font-mono);font-size:11.5px;color:var(--secondary-light-1);">See what everyone turned in</div></div><div style="font-family:var(--font-display);font-size:24px;">›</div></div>');
   detail.addEventListener('click', onDetail);
@@ -295,16 +306,20 @@ export function renderStandings({ game, canManage, onBack, onManager, onStartNex
 // every server snapshot, so a half-typed number would be wiped the moment
 // anyone else turned in. main.js deliberately does not register this one for
 // live repaint while it is open.
-export function renderFixScore({ game, player, onBack, onSave, onRules } = {}) {
+// `round`/`value`: a finished round being corrected (value = its score there,
+// null if none). Without them, the current round's turn-in.
+export function renderFixScore({ game, player, round, value, onBack, onSave, onRules } = {}) {
+  const r = round ?? game.roundNum;
+  const v = value !== undefined ? value : (player.total === null ? null : player.last);
   const root = html('<div class="screen screen--light"></div>');
-  root.appendChild(lightHeader(`ROUND ${game.roundNum}`, 'ENTER A SCORE', onBack, onRules));
+  root.appendChild(lightHeader(`ROUND ${r}`, v === null ? 'ENTER A SCORE' : 'FIX A SCORE', onBack, onRules));
 
   const body = html('<div style="flex:1;overflow:auto;padding:18px 20px 20px;display:flex;flex-direction:column;gap:16px;"></div>');
   body.appendChild(html(
     `<div style="display:flex;align-items:center;gap:12px;background:var(--bone);border:var(--ol-base) solid var(--ink);border-radius:14px;box-shadow:var(--shadow-raised);padding:13px 15px;">` +
     `<div style="width:44px;height:44px;flex:none;border-radius:50%;background:${player.token};border:2.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:18px;">${initials(player.name)}</div>` +
     `<div style="flex:1;min-width:0;"><div style="font-weight:700;font-size:17px;">${player.name}</div>` +
-    `<div style="font-family:var(--font-mono);font-size:11.5px;color:var(--secondary-light-1);">${player.total === null ? 'HAS NOT TURNED IN' : 'TURNED IN ' + player.last}</div></div></div>`));
+    `<div style="font-family:var(--font-mono);font-size:11.5px;color:var(--secondary-light-1);">ROUND ${r} · ${v === null ? 'NO SCORE YET' : 'TURNED IN ' + v}</div></div></div>`));
   body.appendChild(html(
     '<div style="font-size:14.5px;line-height:1.5;">Count the pips left in their hand and enter the total. ' +
     'Use <strong>0</strong> if they went out. Remember the <strong>double blank is 40</strong>.</div>'));
@@ -312,7 +327,7 @@ export function renderFixScore({ game, player, onBack, onSave, onRules } = {}) {
   const input = html('<input type="number" inputmode="numeric" min="0" step="1" placeholder="0" ' +
     'style="width:100%;height:76px;text-align:center;font-family:var(--font-display);font-size:44px;color:var(--ink);' +
     'background:var(--field-white);border:var(--ol-base) solid var(--ink);border-radius:var(--r-card);box-shadow:var(--shadow-raised);">');
-  if (player.total !== null) input.value = String(player.last);
+  if (v !== null) input.value = String(v);
   body.appendChild(input);
   root.appendChild(body);
 
@@ -328,7 +343,7 @@ export function renderFixScore({ game, player, onBack, onSave, onRules } = {}) {
   return root;
 }
 
-export function renderManager({ game, onBack, onStartNext, onReopen, onChangeDouble, onUndoRound, onRemove, onCallGame, onFixScore, onRules } = {}) {
+export function renderManager({ game, onBack, onStartNext, onReopen, onChangeDouble, onUndoRound, onGameLog, onRemove, onCallGame, onFixScore, onRules } = {}) {
   const root = html('<div class="screen screen--light"></div>');
   root.appendChild(darkHeader('ONLY YOU SEE THIS', 'MANAGER CONTROLS', onBack, onRules));
   const body = html('<div style="flex:1;overflow:auto;padding:18px 20px 20px;display:flex;flex-direction:column;gap:20px;"></div>');
@@ -373,6 +388,10 @@ export function renderManager({ game, onBack, onStartNext, onReopen, onChangeDou
   playSec.appendChild(html('<div style="display:flex;gap:11px;align-items:flex-start;"><div style="width:24px;height:24px;flex:none;border-radius:50%;background:var(--check);border:2.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:14px;">?</div><div style="font-size:13.5px;line-height:1.45;color:var(--secondary-light-2);">Removing a player keeps their scores in the round history but drops them from standings.</div></div>'));
   body.appendChild(playSec);
 
+  const logBtn = html('<button type="button" class="tb-btn tb-btn--secondary tb-press" style="height:52px;font-size:16px;flex:none;">Game log — every action, in order</button>');
+  logBtn.addEventListener('click', onGameLog);
+  body.appendChild(logBtn);
+
   const endSec = html('<div style="display:flex;flex-direction:column;gap:11px;flex:none;"><div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.2em;color:var(--error-text);">END THE GAME</div></div>');
   const callIt = html('<button type="button" class="tb-btn tb-btn--blocked tb-press"><span class="tb-btn__icon">!</span>Call it — lowest total wins</button>');
   callIt.addEventListener('click', onCallGame);
@@ -384,7 +403,7 @@ export function renderManager({ game, onBack, onStartNext, onReopen, onChangeDou
 }
 
 // 14 · Game over
-export function renderOver({ game, canManage, onRunItBack, onHome, onRules } = {}) {
+export function renderOver({ game, canManage, onRunItBack, onHome, onRules, onEditCell } = {}) {
   const rows = finalRanked(game);
   const winner = rows[0];
   const root = html('<div class="screen screen--ink"></div>');
@@ -419,7 +438,7 @@ export function renderOver({ game, canManage, onRunItBack, onHome, onRules } = {
     list.appendChild(html(
       `<div style="display:flex;align-items:center;gap:12px;background:${rowBg};border-radius:13px;padding:11px 14px;flex:none;"><div style="width:24px;flex:none;font-family:var(--font-display);font-size:19px;color:${rankFg};text-align:center;">${i + 1}</div><div style="width:38px;height:38px;flex:none;border-radius:50%;background:${p.token};border:2.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:16px;color:var(--ink);">${initials(p.name)}</div><div style="flex:1;font-weight:700;font-size:16px;color:${nameFg};">${p.you ? p.name + ' (you)' : p.name}</div><div style="font-family:var(--font-display);font-size:28px;line-height:0.9;color:${nameFg};">${p.final}</div></div>`));
   });
-  if (roundsSoFar(game).length) list.appendChild(roundsTable(game, rows, true));
+  if (roundsSoFar(game).length) list.appendChild(roundsTable(game, rows, true, canManage ? onEditCell : null));
   root.appendChild(list);
 
   const foot = html('<div style="flex:none;padding:14px 20px 32px;display:flex;flex-direction:column;gap:11px;"></div>');
@@ -488,5 +507,29 @@ export function renderPickDouble({ game, suggested, change, onBack, onConfirm, o
     btnSlot.replaceChildren(btn);
   }
   refresh();
+  return root;
+}
+
+// Game log (manager): every action the table took, newest first, refused ones
+// included with the reason — the record that shows how the game got here.
+export function renderGameLog({ game, entries, onBack, onRules } = {}) {
+  const root = html('<div class="screen screen--light"></div>');
+  root.appendChild(lightHeader(`TABLE ${game.code}`, 'GAME LOG', onBack, onRules));
+  const body = html('<div style="flex:1;overflow:auto;padding:14px 20px 24px;display:flex;flex-direction:column;gap:8px;"></div>');
+  if (!entries) body.appendChild(html('<div style="font-family:var(--font-mono);font-size:12px;letter-spacing:0.14em;color:var(--secondary-light-1);">LOADING…</div>'));
+  else if (!entries.length) body.appendChild(html('<div style="font-size:14.5px;color:var(--secondary-light-2);">Nothing has happened at this table yet.</div>'));
+  else entries.forEach((e) => {
+    const d = describeLogEntry(e, game.players);
+    const at = new Date(e.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const row = el('div');
+    row.style.cssText = `display:flex;gap:12px;align-items:baseline;padding:9px 12px;border-radius:12px;flex:none;${d.refused ? 'opacity:0.6;' : 'background:var(--bone);border:2px solid var(--ink);'}`;
+    row.append(html(`<div style="flex:none;width:58px;font-family:var(--font-mono);font-size:11px;color:var(--secondary-light-1);">${at}</div>`));
+    const txt = el('div'); txt.style.cssText = 'flex:1;min-width:0;font-size:14.5px;line-height:1.4;';
+    const who = el('strong', null, d.who); txt.append(who, document.createTextNode(' ' + d.what));
+    if (d.refused) txt.appendChild(html(`<div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.06em;color:var(--secondary-light-1);">${d.refused}</div>`));
+    row.appendChild(txt);
+    body.appendChild(row);
+  });
+  root.appendChild(body);
   return root;
 }

@@ -238,6 +238,26 @@ describe('reducer', () => {
     expect(g.scores.b).toEqual({ total: 47, last: 7, turnedIn: true });
   });
 
+  // The manager edits a finished round: fills a missing score (98QQH's round 3)
+  // or corrects a wrong one, even after the game is over. Totals follow.
+  it('setScore lets the manager correct any finished round; a player cannot', () => {
+    let g = emptyGame('C'); g = join(g, 'a', 'Rosa'); g = join(g, 'b', 'Dee');
+    g = applyIntent(g, { t: 'startRound' }, 'a').game;
+    g = applyIntent(g, { t: 'turnIn', total: 30, round: 1 }, 'a').game;
+    g = applyIntent(g, { t: 'turnIn', total: 0, round: 1 }, 'b').game;
+    g = applyIntent(g, { t: 'pickDouble', d: 11, round: 1 }, 'a').game;
+    expect(applyIntent(g, { t: 'turnIn', total: 5, round: 1 }, 'a').error).toBe('round_closed'); // player: no
+    g = applyIntent(g, { t: 'setScore', id: 'a', total: 25, round: 1 }, 'a').game;               // manager: yes
+    expect(g.history[0].scores.a).toBe(25);
+    expect(g.scores.a.total).toBe(25);
+    g = applyIntent(g, { t: 'turnIn', total: 4, round: 2 }, 'a').game;
+    g = applyIntent(g, { t: 'callGame' }, 'a').game;                                             // round 2: Dee null
+    g = applyIntent(g, { t: 'setScore', id: 'b', total: 12, round: 2 }, 'a').game;               // fill after game over
+    expect(g.history[1].scores).toEqual({ a: 4, b: 12 });
+    expect(g.scores.b.total).toBe(12);
+    expect(applyIntent(g, { t: 'setScore', id: 'b', total: 1, round: 2 }, 'b').error).toBe('not_manager');
+  });
+
   it('pickDouble clamps to 0..12', () => {
     let g = emptyGame('C'); g = join(g, 'a', 'Rosa');
     g = applyIntent(g, { t: 'startRound' }, 'a').game;

@@ -64,12 +64,16 @@ function closeRound(g) {
 // in its closed history slot instead of the new round: at table 98QQH three
 // players' round-3 hands landed in "round 7". Only an empty (null) slot is
 // filled; a player who already has a score there, or was not seated for that
-// round, is refused rather than overwritten.
-function recordScore(g, id, intent, phases) {
+// round, is refused rather than overwritten — except by the manager
+// (`overwrite`), who can correct any finished round; totals move by the difference.
+function recordScore(g, id, intent, phases, overwrite = false) {
   const s = g.scores[id];
   const pts = Math.max(0, intent.total | 0);
   const round = intent.round == null ? g.roundNum : intent.round;
-  if (round === g.roundNum) {
+  // Current only while it is being played: once the game is called, its last
+  // round is finished and lives in history like any other.
+  if (g.phase === 'lobby') return 'bad_phase';
+  if (round === g.roundNum && g.phase !== 'over') {
     if (!phases.includes(g.phase)) return 'bad_phase';
     s.total = s.total - s.last + pts; // idempotent: re-turnIn corrects, never double-counts
     s.last = pts;
@@ -79,9 +83,9 @@ function recordScore(g, id, intent, phases) {
   }
   const h = (g.history || []).find((x) => x.round === round);
   if (!h || !(id in h.scores)) return 'stale_round';
-  if (h.scores[id] !== null) return 'round_closed';
+  if (h.scores[id] !== null && !overwrite) return 'round_closed';
+  s.total += pts - (h.scores[id] ?? 0);
   h.scores[id] = pts;
-  s.total += pts;
   return null;
 }
 
@@ -180,7 +184,7 @@ export function applyIntent(game, intent, actorId) {
     case 'setScore': {
       const p = g.players.find((x) => x.id === intent.id && !x.removed);
       if (!p || !g.scores[intent.id]) return { game, error: 'no_player' };
-      const error = recordScore(g, intent.id, intent, ['round', 'standings']);
+      const error = recordScore(g, intent.id, intent, ['round', 'standings'], true);
       return error ? { game, error } : { game: g };
     }
     case 'turnIn': {

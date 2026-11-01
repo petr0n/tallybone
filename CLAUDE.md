@@ -266,10 +266,10 @@ pnpm build && npx wrangler deploy    # deploy to tallybone.com — runs whenever
     requests it at load).
   - `server/game-room.js` — the `GameRoom` DO: WebSocket hibernation, identity
     minting, seat reclaim (token → device cookie → name), SQLite persistence,
-    full-snapshot broadcast.
+    full-snapshot broadcast, and the append-only action log (`record()`, `getLog`).
   - `server/reducer.js` — the pure `applyIntent` game logic (no Cloudflare imports,
     no I/O, no randomness — the DO mints IDs/tokens and passes them in).
-  - `server/reducer.test.js` — 29 vitest cases; `server/smoke.mjs` — 2-client smoke.
+  - `server/reducer.test.js` — 30 vitest cases; `server/smoke.mjs` — 2-client smoke.
 - `wrangler.jsonc` (root) — `GAME` DO binding, `v1` SQLite migration, SPA assets with
   `run_worker_first: ["/api/*"]`, and the `tallybone.com/*` route.
 - `.claude/hooks/js-check.sh` — Stop hook, syntax-checks changed JS/HTML.
@@ -299,11 +299,20 @@ enters/corrects a player's score; a phone that cannot turn in would otherwise
 stall the round for everyone). `round` = the round the score is FOR (the client
 fixes it when a scan starts): the current round records as usual; an earlier
 round fills that player's null slot in `history` (else `round_closed`), so a hand
-counted while the round moved on is never booked into the new round. Optional
-for older clients (= current round), `removePlayer{id}`(mgr), `leave` (a player gives up their own seat; same
+counted while the round moved on is never booked into the new round. The
+MANAGER's `setScore` may also overwrite a finished round's score (totals move by
+the difference) — any phase but the lobby, game over included; that is how the
+round-by-round grid's tappable cells fix a past round. Optional `round` for older
+clients (= current round), `getLog`(mgr — answered with `log{entries}`, the newest
+500 rows of the action log; not an intent, not logged), `removePlayer{id}`(mgr), `leave` (a player gives up their own seat; same
 effect as being removed, and rejoining restores the seat and total),
 `reopenRound`(mgr), `callGame`(mgr), `runItBack`(mgr).
-DO→phone: `state{game}`, `you{playerId,token,role}`, `error{code}`.
+DO→phone: `state{game}`, `you{playerId,token,role}`, `error{code}`, `log{entries}`.
+**Action log:** the DO appends every `join` and intent — accepted or refused — to a
+SQLite table `log(seq, at, actor, intent JSON, result 'ok'|error code, round)` via
+`ctx.storage.sql`, capped at the newest 5000 rows. `round` is the round the table
+was on when it arrived. The manager reads it on the Game log screen (⚙ → Game log;
+`describeLogEntry` in `src/game-state.js` words each row).
 `game = { code, phase:'lobby'|'round'|'standings'|'over', roundNum, currentDouble,
 managerId, players:[{id,name,connected,removed}], scores:{[id]:{total,last,turnedIn}},
 history:[{round,double,scores:{[id]:number|null}}] }` — `history` holds closed rounds

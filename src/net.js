@@ -37,6 +37,7 @@ const errorSubs = new Set();
 // Connection status for the UI: 'online', 'offline' (dropped, reconnecting —
 // taps queue in `outbox` meanwhile) or 'idle' (not in a game).
 const statusSubs = new Set();
+const logSubs = new Set();      // the manager's Game log, answered to getLog
 const setStatus = (s) => statusSubs.forEach((cb) => cb(s));
 
 function loadIdentity(c) {
@@ -95,7 +96,8 @@ function open() {
         // it waiting for a seat that will never be confirmed.
         errorSubs.forEach((cb) => cb('seat_lost'));
       }
-    } else if (msg.t === 'error') { errorSubs.forEach((cb) => cb(msg.code)); }
+    } else if (msg.t === 'log') { logSubs.forEach((cb) => cb(msg.entries)); }
+    else if (msg.t === 'error') { errorSubs.forEach((cb) => cb(msg.code)); }
   });
   socket.addEventListener('close', () => {
     if (closedByUs) return;
@@ -152,6 +154,7 @@ export function isManager() {
   return identity.role === 'manager';
 }
 
+export function onLog(cb) { logSubs.add(cb); return () => logSubs.delete(cb); }
 export function onStatus(cb) { statusSubs.add(cb); return () => statusSubs.delete(cb); }
 
 export function disconnect() {
