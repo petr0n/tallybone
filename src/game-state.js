@@ -4,6 +4,7 @@
 // viewGame() adapts a raw snapshot into that shape, and the helpers derive
 // standings from it. No fake players/scores here anymore — the DO is the truth.
 import { JOIN_URL_BASE } from './config.js';
+import { esc } from './dom.js';
 
 // Code alphabet excludes the read-aloud lookalikes O/0/I/1 (the #1 join failure).
 export const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -16,8 +17,9 @@ export function mintCode() {
   return s;
 }
 
+// Escaped: every caller drops this into an html() template.
 export function initials(name) {
-  return (name || '').slice(0, 2).toUpperCase();
+  return esc((name || '').slice(0, 2).toUpperCase());
 }
 
 // ---------- join links ----------

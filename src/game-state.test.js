@@ -1,11 +1,11 @@
 // app/src/game-state.test.js — the join-link contract.
-// Plain `node src/game-state.test.js` (same style as src/render.test.js).
+// Plain `node src/game-state.test.js` (same style as src/camera.test.js).
 //
 // This format is load-bearing in three places at once — the QR on Create/Lobby,
 // the copy-to-clipboard pill, and main.js's boot-time parser. If they ever
 // disagree, scanned links silently stop working, so pin the round trip here.
 import assert from 'node:assert';
-import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET , wonThisRound, suggestedNextDouble, roundsSoFar, describeLogEntry } from './game-state.js';
+import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET, initials, wonThisRound, suggestedNextDouble, roundsSoFar, describeLogEntry } from './game-state.js';
 
 {
   // Under node there is no `location`, so config.js falls back to the prod base.
@@ -104,4 +104,13 @@ import { joinUrl, joinCodeFromUrl, JOIN_PARAM, mintCode, CODE_ALPHABET , wonThis
   assert.strictEqual(say({ t: 'pickDouble', d: 10, round: 3 }, { result: 'stale_round' }).refused, 'ignored: a repeat or out-of-date tap');
   assert.strictEqual(describeLogEntry({ actor: 'zz', result: 'ok', round: 1, intent: { t: 'leave' } }, players).who, 'Someone');
   console.log('describeLogEntry: plain sentences, refusals explained: PASS');
+}
+
+// Names come from other phones and are dropped into html() templates.
+{
+  const { esc } = await import('./dom.js');
+  assert.strictEqual(esc('<img src=x onerror=1>'), '&#60;img src=x onerror=1&#62;');
+  assert.strictEqual(esc("Tom & Jo's"), 'Tom &#38; Jo&#39;s');
+  assert.strictEqual(initials('<b'), '&#60;B', 'initials are escaped too');
+  console.log('esc: hostile names render as text: PASS');
 }

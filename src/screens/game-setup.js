@@ -2,7 +2,7 @@
 // Create, Join, Lobby. Render functions take a context of callbacks + game
 // state and return DOM. Markup from the Tallybone Phase 2 Game design.
 import { domino } from '../components/domino.js';
-import { html, el } from '../dom.js';
+import { html, el, esc } from '../dom.js';
 import { tallyMark } from '../brand.js';
 import { initials, seated, joinUrl, MAX_SEATS, SEAT_TOKENS } from '../game-state.js';
 import { qr } from '../components/qr.js';
@@ -355,7 +355,7 @@ export function renderLobby({ game, canManage, onBack, onStartRound, onCopy, onR
     // to insertion would replay for the whole table each time.
     enterIfNew(row, 'lobby', p.id);
     row.appendChild(html(`<div style="width:44px;height:44px;flex:none;border-radius:50%;background:${SEAT_TOKENS[i % SEAT_TOKENS.length]};border:2.5px solid var(--ink);display:flex;align-items:center;justify-content:center;font-family:var(--font-display);font-size:19px;">${initials(p.name)}</div>`));
-    row.appendChild(html(`<div style="flex:1;display:flex;flex-direction:column;gap:2px;"><div style="font-weight:700;font-size:17px;">${p.name}</div><div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.14em;color:${badgeFg};">${badge}</div></div>`));
+    row.appendChild(html(`<div style="flex:1;display:flex;flex-direction:column;gap:2px;"><div style="font-weight:700;font-size:17px;">${esc(p.name)}</div><div style="font-family:var(--font-mono);font-size:11px;letter-spacing:0.14em;color:${badgeFg};">${badge}</div></div>`));
     if (canManage && !p.manager) {
       const x = html('<div class="tb-press" style="cursor:pointer;width:44px;height:44px;flex:none;border:2.5px solid var(--ink);border-radius:10px;display:flex;align-items:center;justify-content:center;font-family:var(--font-ui);font-weight:800;font-size:24px;line-height:1;">×</div>');
       x.addEventListener('click', () => onRemove(p.id));

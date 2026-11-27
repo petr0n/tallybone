@@ -19,6 +19,7 @@ export function emptyGame(code) {
 }
 
 const MANAGER_INTENTS = new Set(['startRound', 'pickDouble', 'setDouble', 'undoRound', 'removePlayer', 'reopenRound', 'callGame', 'runItBack', 'setScore']);
+const MAX_NAME = 12;   // matches maxlength on the Create/Join name inputs
 const clampDouble = (d) => Math.max(0, Math.min(12, d | 0));
 const activePlayers = (g) => g.players.filter((p) => !p.removed);
 const allIn = (g) => activePlayers(g).every((x) => g.scores[x.id] && g.scores[x.id].turnedIn);
@@ -96,7 +97,8 @@ export function applyIntent(game, intent, actorId) {
 
   switch (t) {
     case 'join': {
-      const name = (intent.name || '').trim();
+      // Capped to what the name fields allow; a hand-rolled client gets no more.
+      const name = String(intent.name || '').trim().slice(0, MAX_NAME);
       if (!name) return { game, error: 'name_required' };
       if (g.phase === 'over') return { game, error: 'bad_phase' };
       const taken = g.players.some(

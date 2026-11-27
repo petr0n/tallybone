@@ -8,6 +8,10 @@ export function html(str) {
   return t.content.firstElementChild;
 }
 
+// Escape text for use inside html(). Player names come from other phones, so
+// anything a person typed goes through this (or textContent) — never raw.
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 export function el(tag, className, text) {
   const n = document.createElement(tag);
   if (className) n.className = className;

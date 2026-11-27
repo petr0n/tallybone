@@ -49,6 +49,11 @@ describe('reducer', () => {
     expect(applyIntent(g, { t: 'join', id: 'a', name: '  ' }, 'a').error).toBe('name_required');
   });
 
+  it('caps a name at 12 characters', () => {
+    const g = join(emptyGame('ABCDE'), 'a', 'x'.repeat(40));
+    expect(g.players[0].name).toBe('x'.repeat(12));
+  });
+
   it('rejects a duplicate active name (case-insensitive)', () => {
     let g = emptyGame('C'); g = join(g, 'a', 'Rosa');
     expect(applyIntent(g, { t: 'join', id: 'b', name: 'rosa' }, 'b').error).toBe('name_taken');
