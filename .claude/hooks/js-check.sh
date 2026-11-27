@@ -41,7 +41,7 @@ done <<< "$htmlfiles"
 
 rm -f "$tmpjs"
 
-nhtml=$(echo "$htmlfiles" | grep -c '[^[:space:]]' 2>/dev/null || echo 0)
+nhtml=$(echo "$htmlfiles" | grep -c '[^[:space:]]' || true)
 
 # Warn if locked detection pipeline code was modified
 locked_warn=""
