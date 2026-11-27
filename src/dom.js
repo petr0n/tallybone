@@ -18,3 +18,9 @@ export function el(tag, className, text) {
   if (text != null) n.textContent = text;
   return n;
 }
+
+// localStorage throws in private mode and when storage is blocked; nothing the
+// app keeps there is worth failing over.
+export const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+export const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
+export const safeDel = (k) => { try { localStorage.removeItem(k); } catch { /* private mode */ } };

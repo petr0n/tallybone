@@ -3,13 +3,7 @@
 // components.css; specs from design/design_handoff_tallybone/Tallybone
 // Components.dc.html. Each factory returns an HTMLElement.
 import './components.css';
-
-function el(tag, className, text) {
-  const n = document.createElement(tag);
-  if (className) n.className = className;
-  if (text != null) n.textContent = text;
-  return n;
-}
+import { el } from '../dom.js';
 
 // button({ label, variant, onClick, disabled, icon })
 // variant: 'primary' | 'secondary' | 'quiet' | 'blocked'. 'blocked' is the
@@ -123,15 +117,22 @@ export function bottomBar({ totalLabel, total, blocked = false, button: btn, hel
 // this; it was previously only a quiet link on Home, which is no use once a game
 // is under way and someone asks "wait, what does the double blank score?".
 export function helpIcon(dark, onHelp) {
-  const c = document.createElement('div');
-  c.className = 'tb-hicon tb-hicon--q tb-press';
-  c.textContent = '?';
+  const c = el('div', 'tb-hicon tb-hicon--q tb-press', '?');
   c.setAttribute('role', 'button');
   c.setAttribute('aria-label', 'How to play');
   c.style.borderColor = dark ? 'var(--bone)' : 'var(--ink)';
   c.style.color = dark ? 'var(--bone)' : 'var(--ink)';
   c.style.cursor = 'pointer';
   if (onHelp) c.addEventListener('click', onHelp);
+  return c;
+}
+
+// The header's back chevron, shared by every screen that has one.
+export function backChevron(dark, onBack) {
+  const c = el('div', 'tb-hicon tb-hicon--chev tb-press', '‹');
+  c.style.borderColor = dark ? 'var(--bone)' : 'var(--ink)';
+  c.style.color = dark ? 'var(--bone)' : 'var(--ink)';
+  if (onBack) c.addEventListener('click', onBack);
   return c;
 }
 

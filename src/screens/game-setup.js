@@ -7,21 +7,13 @@ import { tallyMark } from '../brand.js';
 import { initials, seated, joinUrl, MAX_SEATS, SEAT_TOKENS } from '../game-state.js';
 import { qr } from '../components/qr.js';
 import { enterIfNew, homeEntrance } from '../motion.js';
-import { helpIcon, leaveLink } from '../components/ui.js';
+import { backChevron, helpIcon, leaveLink } from '../components/ui.js';
 import heroUrl from '../assets/home-hero.png';
 
 // A REAL, scannable QR of the game's deep link, encoded on device. Scanning it
 // opens Tallybone with the code already filled in (main.js reads `?j=`).
 function joinQr(code, size) {
   return qr(joinUrl(code), size, `Scan to join game ${code}`);
-}
-
-function backChevron(dark, onBack) {
-  const c = el('div', 'tb-hicon tb-hicon--chev tb-press', '‹');
-  c.style.borderColor = dark ? 'var(--bone)' : 'var(--ink)';
-  c.style.color = dark ? 'var(--bone)' : 'var(--ink)';
-  if (onBack) c.addEventListener('click', onBack);
-  return c;
 }
 
 // 06 · Home — the app entry. Two buttons + two quiet actions.

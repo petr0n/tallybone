@@ -120,29 +120,7 @@ export async function scanImage(imageData, canvasFactory) {
         confidence: tile.confidence * pip.confidence,
       };
     }
-    results.push({ bbox: tile.bbox, corners: tile.corners, predicted, reviewFlags: {} });
+    results.push({ bbox: tile.bbox, corners: tile.corners, predicted });
   }
-  flagDuplicates(results);
   return results;
-}
-
-// Hard domino fact: a physical set has 91 UNIQUE tiles, so a single photo can
-// NEVER contain two identical tiles. Any duplicate identity therefore means
-// at least one read is wrong -- a free, guaranteed error signal. We flag
-// every tile in a duplicate group for review rather than auto-correct: we
-// know one is a misread but not which, nor its true value (e.g. a 3/8 read as
-// 3/7 from a single missed pip). Identity is order-invariant (2/12 == 12/2).
-export function flagDuplicates(results) {
-  const groups = new Map();
-  for (const r of results) {
-    const { first, second } = r.predicted;
-    const key = first <= second ? `${first}-${second}` : `${second}-${first}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(r);
-  }
-  for (const group of groups.values()) {
-    if (group.length > 1) {
-      for (const r of group) r.reviewFlags.duplicate = true;
-    }
-  }
 }

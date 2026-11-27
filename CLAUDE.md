@@ -215,7 +215,7 @@ pnpm build && npx wrangler deploy    # deploy to tallybone.com — runs whenever
   named file `src/components/domino.test.js` — the rest of `src/**` and
   `scanner/test/**` exist but are **not** in it; run them explicitly
   (`npx vitest run <path>`) or widen the glob deliberately. Do **not** glob
-  `src/**`: the other `src` tests (`render`, `camera`, `game-state`, `scan`, `qr`)
+  `src/**`: the other `src` tests (`camera`, `game-state`, `motion`, `scanlog`, `scoring`, `qr`)
   are plain `node <file>` scripts with no vitest suite, so vitest collects them
   and fails.
 - The domino test needs a DOM, so it opts into **happy-dom** (a devDependency)
@@ -252,8 +252,11 @@ pnpm build && npx wrangler deploy    # deploy to tallybone.com — runs whenever
     `main.js` on reconnect and on return to foreground).
   - `src/game-state.js` — pure view helpers over a server snapshot (`viewGame`,
     ranking, initials, `mintCode`, `suggestedNextDouble`). No fixtures.
-  - `src/config.js` — `API_BASE` (same-origin default) and `JOIN_URL_BASE`
-    (join links / QR: `${JOIN_URL_BASE}/?j=CODE`), plus scanner feature flags.
+  - `src/config.js` — `JOIN_URL_BASE` (join links / QR: `${JOIN_URL_BASE}/?j=CODE`).
+    The API is always same-origin.
+  - `src/dom.js` — `html()`/`el()`, `esc()` (**every player name in an `html()`
+    template goes through it** — names come from other phones), and the
+    `safeGet`/`safeSet`/`safeDel` localStorage wrappers.
   - `src/screens/` — one render function per screen; `game-setup.js` (Home, Rules,
     Create, Join, Lobby) and `game-play.js` (Round, Submit, Standings, Manager,
     Over, PickDouble) are the gated game screens.

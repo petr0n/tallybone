@@ -1,5 +1,5 @@
 // app/src/motion.test.js — the identity bookkeeping behind entrances.
-// Plain `node src/motion.test.js` (same style as src/render.test.js). Only the
+// Plain `node src/motion.test.js` (same style as src/camera.test.js). Only the
 // pure part is covered here; the animation itself needs a browser and is
 // exercised by tests/e2e/motion.spec.js.
 import assert from 'node:assert';

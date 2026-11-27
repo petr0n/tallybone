@@ -5,7 +5,7 @@ import { defineConfig } from 'vitest/config';
 // server reducer needs no plugins or DOM — just plain Node.
 //
 // `include` is listed file-by-file outside server/, NOT globbed as src/**: the
-// other src tests (render, camera, game-state, scan, qr) are plain
+// other src tests (camera, game-state, motion, scanlog, scoring, qr) are plain
 // `node file.js` scripts with no vitest suite, so a wildcard would collect them
 // and fail. domino.test.js builds real elements, so it opts into happy-dom with
 // an `@vitest-environment` docblock.

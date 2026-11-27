@@ -3,7 +3,7 @@
 // "Enter tiles by hand" routes into the review screen with a blank tile
 // (manual entry), the same UI used to correct a scan.
 import { html } from '../dom.js';
-import { button } from '../components/ui.js';
+import { backChevron, button } from '../components/ui.js';
 import { tallyMark } from '../brand.js';
 
 // dark header (icon + mark + title) used on the ink denied screen
@@ -17,16 +17,14 @@ function darkHeaderBare(title) {
 // light header used on empty / unavailable
 function lightHeader(title, onBack) {
   const h = html('<div style="background:var(--bone);border-bottom:var(--ol-base) solid var(--ink);padding:14px 20px;display:flex;align-items:center;gap:12px;"></div>');
-  const chev = html('<div class="tb-hicon tb-hicon--chev tb-press" style="border-color:var(--ink);color:var(--ink);">‹</div>');
-  if (onBack) chev.addEventListener('click', onBack);
-  h.appendChild(chev);
+  h.appendChild(backChevron(false, onBack));
   h.appendChild(tallyMark(36));
   h.appendChild(html(`<div class="tb-htext" style="flex:1;">${title}</div>`));
   return h;
 }
 
 // 02 · permission denied (ink)
-export function renderDenied({ onOpenSettings, onRetry } = {}) {
+export function renderDenied({ onRetry } = {}) {
   const root = html('<div class="screen screen--ink msg"></div>');
   root.appendChild(darkHeaderBare('SCAN YOUR TILES'));
   root.appendChild(html(
@@ -40,7 +38,7 @@ export function renderDenied({ onOpenSettings, onRetry } = {}) {
     '<div class="msg__errbanner"><div class="msg__errbanner-badge">!</div>' +
     '<div class="msg__errbanner-text">Camera permission is off in Settings.</div></div></div>'));
   const foot = html('<div class="msg__foot"></div>');
-  foot.appendChild(button({ label: 'Open Settings', variant: 'primary', onClick: onOpenSettings || onRetry }));
+  foot.appendChild(button({ label: 'Open Settings', variant: 'primary', onClick: onRetry }));
   const retry = html('<button type="button" class="tb-btn--ghost-bone tb-press">Try again</button>');
   if (onRetry) retry.addEventListener('click', onRetry);
   foot.appendChild(retry);

@@ -3,7 +3,7 @@
 // the player's identity so a refresh reclaims the same seat, and auto-reconnects
 // with capped backoff. Speaks the same protocol proven by server/smoke.mjs
 // (hello/join/intents -> you/state/error).
-import { API_BASE } from './config.js';
+import { safeGet, safeSet } from './dom.js';
 
 const idKey = (c) => `tb.id.${c}`;
 // Durable user record, NOT scoped to a game: who this device is. A per-game
@@ -16,13 +16,10 @@ const NAME_KEY = 'tb.name';
 // Fire-and-forget at load: the cookie rides along on every later socket, and it
 // only matters once a per-game token is lost, long after this has landed.
 if (typeof fetch !== 'undefined') {
-  fetch(`${API_BASE}/api/device`, { method: 'POST' }).catch(() => { /* offline: name fallback */ });
+  fetch('/api/device', { method: 'POST' }).catch(() => { /* offline: name fallback */ });
 }
 
-const wsOrigin = () => {
-  const base = API_BASE || (typeof location !== 'undefined' ? location.origin : '');
-  return base.replace(/^http/, 'ws');
-};
+const wsOrigin = () => location.origin.replace(/^http/, 'ws');
 
 let socket = null;
 let code = null;
@@ -41,25 +38,20 @@ const logSubs = new Set();      // the manager's Game log, answered to getLog
 const setStatus = (s) => statusSubs.forEach((cb) => cb(s));
 
 function loadIdentity(c) {
-  try { return JSON.parse(localStorage.getItem(idKey(c))) || {}; } catch { return {}; }
+  try { return JSON.parse(safeGet(idKey(c))) || {}; } catch { return {}; }
 }
 function saveIdentity() {
-  try {
-    localStorage.setItem(idKey(code), JSON.stringify({
-      playerId: identity.playerId, token: identity.token, name: identity.name,
-    }));
-  } catch { /* private mode */ }
+  safeSet(idKey(code), JSON.stringify({
+    playerId: identity.playerId, token: identity.token, name: identity.name,
+  }));
 }
 // The remembered display name, surviving individual games so Join/Create can
 // prefill it and reconnect can reclaim a seat with it.
-function readName() {
-  try { return localStorage.getItem(NAME_KEY) || null; } catch { return null; }
-}
+export const rememberedName = () => safeGet(NAME_KEY) || null;
 function rememberName(name) {
   identity.name = name;
-  try { localStorage.setItem(NAME_KEY, name); } catch { /* private mode */ }
+  safeSet(NAME_KEY, name);
 }
-export function rememberedName() { return readName(); }
 
 function rawSend(m) {
   socket.send(JSON.stringify(m));
@@ -123,7 +115,7 @@ export function connect(newCode) {
     playerId: saved.playerId || null,
     token: saved.token || null,
     role: null,
-    name: saved.name || readName(),
+    name: saved.name || rememberedName(),
   };
   open();
 }
@@ -140,9 +132,8 @@ export function join(name, { creator = false } = {}) {
   rememberName(name);
   send(creator ? { t: 'join', name, creator: true } : { t: 'join', name });
 }
-export function onState(cb) { stateSubs.add(cb); if (lastGame) cb(lastGame); return () => stateSubs.delete(cb); }
-export function onError(cb) { errorSubs.add(cb); return () => errorSubs.delete(cb); }
-export function getState() { return lastGame; }
+export function onState(cb) { stateSubs.add(cb); if (lastGame) cb(lastGame); }
+export function onError(cb) { errorSubs.add(cb); }
 export function whoami() { return { ...identity, code }; }
 // The LIVE snapshot decides, not the `role` latched into the `you` message at
 // join time. managerId can move under a player — the creator claiming a table a
@@ -154,8 +145,8 @@ export function isManager() {
   return identity.role === 'manager';
 }
 
-export function onLog(cb) { logSubs.add(cb); return () => logSubs.delete(cb); }
-export function onStatus(cb) { statusSubs.add(cb); return () => statusSubs.delete(cb); }
+export function onLog(cb) { logSubs.add(cb); }
+export function onStatus(cb) { statusSubs.add(cb); }
 
 export function disconnect() {
   closedByUs = true;

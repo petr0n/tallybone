@@ -1,7 +1,7 @@
 // app/src/screens/capture.js — full-bleed live viewfinder (state 01).
 // Returns { el, video } so the orchestrator can attach the camera stream.
 // Per the M3-2 decisions: no live in-frame count, and the upload affordance
-// only appears when ENABLE_UPLOAD_FALLBACK is on (camera is required by default).
+// only appears on iOS (main.js's photoFallback); elsewhere the camera is required.
 import { html } from '../dom.js';
 import { tallyMark } from '../brand.js';
 import { computeScanBox } from '../camera.js';

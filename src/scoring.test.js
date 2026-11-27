@@ -1,5 +1,5 @@
 // app/src/scoring.test.js — the double-blank house rule.
-// Plain `node src/scoring.test.js` (same style as src/render.test.js).
+// Plain `node src/scoring.test.js` (same style as src/camera.test.js).
 import assert from 'node:assert';
 import { handTotal, tilePoints, countsAsDoubleBlank, DOUBLE_BLANK_POINTS } from './scoring.js';
 

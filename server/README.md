@@ -31,7 +31,7 @@ by token.
 
 `pnpm dev` binds localhost only. To reach it from a phone, expose it on the LAN
 (`vite --host`) — the camera needs a secure context, so serve HTTPS
-(`@vitejs/plugin-basic-ssl`) or use a tunnel. The join QR needs no configuration
+(add `@vitejs/plugin-basic-ssl`) or use a tunnel. The join QR needs no configuration
 either way: `JOIN_URL_BASE` defaults to `location.origin`, so the QR encodes
 whatever origin the page was loaded from.
 
@@ -70,7 +70,7 @@ after that, the deploy did not land.
 - `assets.not_found_handling: "single-page-application"` — unknown paths serve
   `index.html`. Join links are a query param (`/?j=CODE`), so they need no
   rewrite rule at all.
-- `API_BASE` is `''` (same origin), so the client dials
+- The client always dials its own origin:
   `wss://tallybone.com/api/game/:code/ws`. No CORS anywhere.
 
 ### Free-tier notes

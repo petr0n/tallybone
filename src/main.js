@@ -7,11 +7,10 @@
 // screens also re-render in place whenever a fresh snapshot arrives.
 import './style.css';
 import './screens.css';
-import { ENABLE_UPLOAD_FALLBACK, ENABLE_CORPUS_CAPTURE } from './config.js';
 import { requestCamera, stopCamera, captureScanArea } from './camera.js';
 import { DIAG_ON, attachCameraDiag, CAMERA_MODE, OBJECT_FIT } from './camera-diag.js';
 import { fileToImageData } from './upload.js';
-import { initScanner, scanWithProgress } from './scan.js';
+import { initScanner, scanImage } from './scan.js';
 import { renderCapture, layoutScanBox } from './screens/capture.js';
 import { renderScanning } from './screens/scanning.js';
 import { renderReview } from './screens/review.js';
@@ -21,7 +20,7 @@ import { renderHome, renderRules, renderCreate, renderJoin, renderLobby } from '
 import { renderRound, renderSubmit, renderStandings, renderManager, renderOver, renderPickDouble, renderRoundDetail, renderFixScore, renderGameLog } from './screens/game-play.js';
 import { mintCode, suggestedNextDouble, viewGame, scoredPlayers, joinUrl, joinCodeFromUrl } from './game-state.js';
 import { brandLockup } from './brand.js';
-import { html } from './dom.js';
+import { html, safeGet, safeSet, safeDel } from './dom.js';
 import { isIOS, isIOSNonSafari } from './platform.js';
 import * as net from './net.js';
 import { setOffline, setUpdated, toast } from './status-banner.js';
@@ -30,13 +29,10 @@ import { scanEvent, postScanLog } from './scanlog.js';
 
 // On iOS every browser is WebKit; the live camera (getUserMedia) is unreliable
 // outside Safari, so always offer the native photo-capture path there.
-const photoFallback = ENABLE_UPLOAD_FALLBACK || isIOS();
+const photoFallback = isIOS();
 
 const CONFIDENCE_OK = 0.85;
 const root = document.querySelector('#app');
-const safeGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const safeSet = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private mode */ } };
-const safeDel = (k) => { try { localStorage.removeItem(k); } catch { /* private mode */ } };
 const copyText = (t) => { if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); };
 
 let stream = null;
@@ -178,7 +174,8 @@ function navBack() { history.back(); }
 window.addEventListener('popstate', () => {
   navAt = performance.now();
   scanRunId += 1;
-  if (navStack.length > 1) { navStack.pop(); paintTop(); } else { paintTop(); }
+  if (navStack.length > 1) navStack.pop();
+  paintTop();
 });
 
 // Two different intentions, previously conflated into one destructive action.
@@ -623,7 +620,8 @@ function makeShowScanning(imageData) {
       let results;
       const t0 = Date.now();
       try {
-        results = await scanWithProgress(imageData, canvasFactory, (m) => scanning.setStatus(m));
+        scanning.setStatus('Detecting tiles...');
+        results = await scanImage(imageData, canvasFactory);
       } catch (err) {
         console.error('scan failed', err);
         if (myRun === scanRunId) navSwap(showEmpty);
@@ -660,7 +658,6 @@ function makeShowReview(scan) {
       onBack: navBack,
       onRules: () => navGo(showRules),
       onSubmit: (total, corrected) => {
-        if (ENABLE_CORPUS_CAPTURE) { /* TODO: post corrected payload to /api/handscan */ }
         // The corrected hand — ground truth for the scan logged a moment ago.
         postScanLog(scanEvent('submit', { total, tiles: corrected }));
         if (scanContext === 'ingame') navGo(makeShowGameSubmit(corrected));
@@ -678,7 +675,7 @@ function makeShowSubmitted(total) {
 function showManual() {
   navGo(makeShowReview({ tiles: [{ a: 0, b: 0, conf: 'ok' }], sourceImageData: null, photoW: 0, photoH: 0 }));
 }
-function showDenied() { mount(renderDenied({ onRetry: () => navSwap(showCapture), onOpenSettings: () => navSwap(showCapture) })); }
+function showDenied() { mount(renderDenied({ onRetry: () => navSwap(showCapture) })); }
 function showUnavailable() { mount(renderUnavailable({ onRetry: () => navSwap(showCapture), onManual: showManual })); }
 function showEmpty() { mount(renderEmpty({ onRetry: () => navSwap(showCapture), onManual: showManual })); }
 

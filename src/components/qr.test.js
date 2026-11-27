@@ -1,5 +1,5 @@
 // app/src/components/qr.test.js — geometry checks on the on-device QR.
-// Plain `node src/components/qr.test.js` (same style as src/render.test.js);
+// Plain `node src/components/qr.test.js` (same style as src/camera.test.js);
 // qrPath is pure, so no DOM is needed.
 //
 // These assert the things that decide whether a code SCANS: the module matrix

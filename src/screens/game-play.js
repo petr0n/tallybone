@@ -5,19 +5,12 @@ import { domino } from '../components/domino.js';
 import { html, el, esc } from '../dom.js';
 import { handTotal } from '../scoring.js';
 import { enter, enterIfNew, isNew, reducedMotion } from '../motion.js';
-import { helpIcon, leaveLink } from '../components/ui.js';
+import { backChevron, helpIcon, leaveLink } from '../components/ui.js';
 import { tallyMark } from '../brand.js';
 import { initials, seated, scoredPlayers, ranked, finalRanked, wonThisRound, roundsSoFar, usedDoubles, describeLogEntry, SEAT_TOKENS } from '../game-state.js';
 
 const NUM_WORD = ['ZERO', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE'];
 
-function backChevron(dark, onBack) {
-  const c = el('div', 'tb-hicon tb-hicon--chev tb-press', '‹');
-  c.style.borderColor = dark ? 'var(--bone)' : 'var(--ink)';
-  c.style.color = dark ? 'var(--bone)' : 'var(--ink)';
-  if (onBack) c.addEventListener('click', onBack);
-  return c;
-}
 function darkHeader(overline, title, onBack, onHelp) {
   const h = html('<div style="background:var(--ink);color:var(--bone);padding:14px 20px 16px;display:flex;align-items:center;gap:12px;flex:none;"></div>');
   h.appendChild(backChevron(true, onBack));
@@ -81,11 +74,9 @@ export function renderRound({ game, onBack, onScan, onWin, onScores, onRules, on
   return root;
 }
 
-// 11 · Submit round score. tiles/total from the in-game scan (fallback seed if
-// navigated directly).
-const SEED_TILES = [{ a: 9, b: 4 }, { a: 6, b: 11 }, { a: 12, b: 0 }, { a: 5, b: 8 }, { a: 2, b: 2 }, { a: 3, b: 1 }];
+// 11 · Submit round score. tiles/total from the in-game scan.
 export function renderSubmit({ game, tiles, onBack, onTurnIn, onChangeRead, onRules } = {}) {
-  const list = (tiles && tiles.length ? tiles : SEED_TILES);
+  const list = tiles || [];
   const total = handTotal(list);   // never a bare pip sum: the 0/0 scores 40
   const root = html('<div class="screen screen--light"></div>');
   root.appendChild(darkHeader(`ROUND ${game.roundNum} · LAST LOOK`, 'TURN IN YOUR SCORE', onBack, onRules));
@@ -161,8 +152,8 @@ function roundWinOverlay(game, rows) {
 // 12b · Round detail — what everyone turned in THIS round.
 //
 // The Standings card promising this used to open the player's own "turn in your
-// score" screen, seeded with their last scan or, with no scan, with SEED_TILES —
-// six hardcoded fakes — and a live Turn in button that would overwrite their
+// score" screen, seeded with their last scan or, with no scan, with six
+// hardcoded fakes — and a live Turn in button that would overwrite their
 // real score. It showed nobody else's number and risked destroying your own.
 //
 // Only the CURRENT round is shown here; earlier rounds live in the round-by-round
