@@ -4,6 +4,7 @@
 // ground-truth tile BY POSITION, and writes one JSON record per tile.
 //   pnpm exec vite --port 5199 --strictPort   (in another shell)
 //   node tests/accuracy/errors.mjs [labels.json] [photosDir] [out.json]
+// TILE_MODEL=/abs/tile.onnx scores a candidate tile model instead of the shipped one.
 import { chromium } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,10 +20,12 @@ const page = await browser.newPage();
 page.on('console', (m) => { if (m.type() === 'error') console.error('page:', m.text()); });
 // Photos are handed to the page directly, so they can live outside the Vite root.
 await page.route('**/__photo/*', (route) => route.fulfill({ path: path.join(PHOTOS, path.basename(new URL(route.request().url()).pathname)) }));
+const TILE_MODEL = process.env.TILE_MODEL;
+if (TILE_MODEL) await page.route('**/__model/tile.onnx', (route) => route.fulfill({ path: TILE_MODEL }));
 await page.goto(BASE + '/');
-await page.evaluate(async () => {
+await page.evaluate(async (tileModelUrl) => {
   const s = await import('/scanner/index.js');
-  await s.init({ tileModelUrl: '/models/tile.onnx', pipModelUrl: '/models/pip.onnx' });
+  await s.init({ tileModelUrl, pipModelUrl: '/models/pip.onnx' });
   window.__scan = async (url) => {
     const bmp = await createImageBitmap(await (await fetch(url)).blob());
     const factory = (w, h) => { const canvas = new OffscreenCanvas(w, h); return { canvas, ctx: canvas.getContext('2d', { willReadFrequently: true }) }; };
@@ -31,7 +34,7 @@ await page.evaluate(async () => {
     const res = await s.scanImage(ctx.getImageData(0, 0, bmp.width, bmp.height), factory);
     return { w: bmp.width, h: bmp.height, res };
   };
-});
+}, TILE_MODEL ? '/__model/tile.onnx' : '/models/tile.onnx');
 
 const centre = (cs) => ({ x: cs.reduce((s, p) => s + p.x, 0) / cs.length, y: cs.reduce((s, p) => s + p.y, 0) / cs.length });
 const inQuad = (pt, q) => { // point in convex quad, either winding
