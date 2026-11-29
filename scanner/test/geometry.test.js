@@ -49,3 +49,40 @@ import { computeRectifyTransform, applyHomography, barSplit, RECT_W, RECT_H } fr
   assert.strictEqual(splitRow, 127, `splitRow: ${splitRow}`);
   console.log('barSplit: PASS');
 }
+
+// --- the divider bar as a landmark -------------------------------------------
+{
+  const { findBars } = await import('../geometry.js');
+  const { quadLooksOff } = await import('../index.js');
+  // A 216x344 white window with a black bar; tilt in degrees about its centre.
+  const W = 216, H = 344;
+  const scene = (cx, cy, tilt, len = 86, thick = 12) => {
+    const g = new Float32Array(W * H).fill(230);
+    const c = Math.cos(tilt * Math.PI / 180), s = Math.sin(tilt * Math.PI / 180);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const along = (x - cx) * c + (y - cy) * s, across = -(x - cx) * s + (y - cy) * c;
+      if (Math.abs(along) <= len / 2 && Math.abs(across) <= thick / 2) g[y * W + x] = 20;
+    }
+    return g;
+  };
+  // Window coords -> rectified coords is a shift of the 44px margin.
+  const bars = (g) => findBars(g, W, H, 112.64).map((b) => ({ ...b, cx: b.cx - 44, cy: b.cy - 44 }));
+
+  const straight = bars(scene(108, 172, 0));
+  assert.strictEqual(straight.length, 1);
+  assert.ok(Math.abs(straight[0].cx - 64) < 1.5 && Math.abs(straight[0].cy - 128) < 1.5, 'bar centre found');
+  assert.ok(Math.abs(straight[0].length - 86) < 3, 'bar length found');
+  assert.strictEqual(quadLooksOff(straight), false, 'a centred, level bar: the quad is fine');
+
+  const tilted = bars(scene(108, 172, 25));
+  assert.ok(Math.abs(Math.abs(tilted[0].angle) * 180 / Math.PI - 25) < 2, 'bar tilt found');
+  assert.strictEqual(quadLooksOff(tilted), true, 'a bar tilted 25 degrees: the quad is rotated');
+  assert.strictEqual(quadLooksOff(bars(scene(150, 172, 0))), true, 'a bar far off-centre: the quad spans two tiles');
+  assert.strictEqual(quadLooksOff([]), true, 'no bar at all');
+
+  // A round dark pip is not a bar.
+  const pip = new Float32Array(W * H).fill(230);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x - 108, y - 100) < 14) pip[y * W + x] = 20;
+  assert.strictEqual(findBars(pip, W, H, 112.64).length, 0);
+  console.log('findBars / quadLooksOff: PASS');
+}

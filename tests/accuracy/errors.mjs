@@ -77,4 +77,7 @@ fs.writeFileSync(OUT, JSON.stringify(rows));
 const wrong = rows.filter((r) => r.kind === 'wrong');
 console.log(`photos ${photos}  tiles ${halves / 2}  per-half ${(100 * right / halves).toFixed(2)}% (${right}/${halves})`);
 console.log(`wrong tiles ${wrong.length}  missed ${missed}  extra ${extra}  exact hands ${exactHands}/${photos}`);
+// How well does the 'Please check' chip point at the misreads? (main.js CONFIDENCE_OK)
+const CHECK = 0.8, seen = rows.filter((r) => r.kind === 'ok' || r.kind === 'wrong');
+console.log(`flagged for review: ${wrong.filter((r) => r.conf < CHECK).length}/${wrong.length} misreads, ${seen.filter((r) => r.kind === 'ok' && r.conf < CHECK).length}/${seen.length - wrong.length} correct reads`);
 for (const r of wrong) console.log(`  ${r.photo} ${r.tile} truth ${r.truth.join('/')} read ${r.pred.join('/')} conf ${r.conf.toFixed(2)}`);

@@ -31,7 +31,11 @@ import { scanEvent, postScanLog } from './scanlog.js';
 // outside Safari, so always offer the native photo-capture path there.
 const photoFallback = isIOS();
 
-const CONFIDENCE_OK = 0.85;
+// Below this a tile gets Review's "Please check" chip. 0.8, not 0.85: measured
+// on 735 real tiles, 0.85 flagged 23% of correctly read tiles (noise that
+// teaches people to ignore the chip); 0.8 flags ~3.5% and, with the scanner's
+// bad-outline flag, still catches 11 of the 18 misreads.
+const CONFIDENCE_OK = 0.8;
 const root = document.querySelector('#app');
 const copyText = (t) => { if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); };
 

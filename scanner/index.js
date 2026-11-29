@@ -5,7 +5,7 @@
 import { unletterboxPoint, letterboxImage } from './preprocess.js';
 import { decodeDetections } from './decode.js';
 import { nms, dedupConfidentDuplicates } from './nms.js';
-import { computeRectifyTransform, warpPerspective, barSplit, RECT_W, RECT_H, PAD_FRAC } from './geometry.js';
+import { computeRectifyTransform, warpPerspective, barSplit, warpGray, findBars, RECT_W, RECT_H, PAD_FRAC } from './geometry.js';
 
 // Exact production thresholds -- verified 2026-07-23 against train/predict.py.
 const TILE_IMGSZ = 640, TILE_CONF = 0.50, TILE_NMS_IOU = 0.75;
@@ -111,8 +111,35 @@ export function barEvidence(grayRows, splitRow) {
   return { frac: hit / (x1 - x0), body };
 }
 
+// A wider look around the detection for the divider bar, in rectified pixels
+// (where the bar is expected dead centre, horizontal).
+//
+// What it is for: a bar that is tilted, off to one side, or missing means the
+// pose model's quad is wrong -- rotated, or stretched over two touching tiles --
+// which is now the main cause of a misread. Measured on 735 real tiles, the
+// test below caught 10 of the 18 misreads and only 4 of 717 correct reads.
+// REBUILDING the quad from the bar was tried three ways (2026-11) and did not
+// help: bar length is a different share of the width from set to set, and a
+// rectangle rebuilt in this plane throws away the perspective the model saw.
+// So the bar only raises a flag; Review asks the player.
+const BAR_MAX_TILT_DEG = 15, BAR_MAX_OFFSET_PX = 20;
+export function quadLooksOff(bars) {
+  if (!bars.length) return true;
+  const off = (b) => Math.hypot(b.cx - RECT_W / 2, b.cy - RECT_H / 2);
+  const b = bars.reduce((m, x) => (off(x) < off(m) ? x : m));
+  return Math.abs(b.angle) * 180 / Math.PI > BAR_MAX_TILT_DEG || Math.abs(b.cx - RECT_W / 2) > BAR_MAX_OFFSET_PX;
+}
+const CTX_MARGIN = 44;
+function locateBars(imageData, H) {
+  const w = RECT_W + 2 * CTX_MARGIN, h = RECT_H + 2 * CTX_MARGIN;
+  const gray = warpGray(imageData, H, w, h, -CTX_MARGIN, -CTX_MARGIN);
+  return findBars(gray, w, h, RECT_W * (1 - 2 * PAD_FRAC))
+    .map((b) => ({ ...b, cx: b.cx - CTX_MARGIN, cy: b.cy - CTX_MARGIN }));
+}
+
 async function countPips(tileImageData, corners, canvasFactory) {
   const { H, layout } = computeRectifyTransform(corners);
+  const bars = locateBars(tileImageData, H);
   const rectified = warpPerspective(tileImageData, H);
 
   const grayRows = [];
@@ -152,7 +179,7 @@ async function countPips(tileImageData, corners, canvasFactory) {
     first: Math.min(first, 12), second: Math.min(second, 12),
     firstConfidence, secondConfidence,
     confidence: Math.min(firstConfidence, secondConfidence),
-    layout, cands, splitRow, tier, bar,
+    layout, cands, splitRow, tier, bar, bars,
   };
 }
 
@@ -172,7 +199,7 @@ export async function scanImage(imageData, canvasFactory) {
         firstConfidence: pip.firstConfidence, secondConfidence: pip.secondConfidence,
         confidence: tile.confidence * pip.confidence,
       };
-      debug = { cands: pip.cands, splitRow: pip.splitRow, tier: pip.tier, bar: pip.bar, tileConf: tile.confidence };
+      debug = { cands: pip.cands, splitRow: pip.splitRow, tier: pip.tier, bar: pip.bar, bars: pip.bars, tileConf: tile.confidence };
       if (pip.bar.frac < BAR_MIN) {
         // No divider bar. With next to no pips it is not a face-up tile -- and a
         // phantom 0/0 would cost the player 40 points. With pips, the corners
@@ -180,6 +207,7 @@ export async function scanImage(imageData, canvasFactory) {
         if (pip.first + pip.second <= 1) continue;
         predicted.confidence = Math.min(predicted.confidence, 0.5);
       }
+      if (quadLooksOff(pip.bars)) predicted.confidence = Math.min(predicted.confidence, 0.5);
     }
     results.push({ bbox: tile.bbox, corners: tile.corners, predicted, debug });
   }

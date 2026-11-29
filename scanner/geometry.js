@@ -152,3 +152,84 @@ export function barSplit(grayRows) {
   if (peakVal > 2.5 * (median + 1e-6)) return { splitRow: peak, tier: 'sobel' };
   return { splitRow: Math.floor(h / 2), tier: 'midpoint' };
 }
+
+// ---------------------------------------------------------------------------
+// The divider bar as a landmark.
+//
+// The pose model's corners are sometimes rotated, too small, or stretched over
+// two touching tiles, and a bad quad is now the main cause of a misread. The
+// black bar is the one feature every face-up tile has, in a known place: it
+// sits at the tile's centre, runs across the short axis, and spans a fixed
+// share of the width. Finding it in a wider view around the detection says how
+// far off the quad is.
+
+// Grey-level warp of a window of the rectified plane: output pixel (ox, oy)
+// samples rectified coordinate (ox + offX, oy + offY). Nearest-neighbour is
+// enough for locating a bar.
+export function warpGray(src, H, width, height, offX, offY) {
+  const out = new Float32Array(width * height);
+  const sw = src.width, sh = src.height, d = src.data;
+  for (let oy = 0; oy < height; oy++) {
+    for (let ox = 0; ox < width; ox++) {
+      const p = applyHomography(H, ox + offX, oy + offY);
+      const x = Math.round(p.x), y = Math.round(p.y);
+      // Outside the photo reads as mid-grey: neither white body nor black bar.
+      if (x < 0 || y < 0 || x >= sw || y >= sh) { out[oy * width + ox] = -1; continue; }
+      const i = (y * sw + x) * 4;
+      out[oy * width + ox] = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+    }
+  }
+  return out;
+}
+
+// Find bar-shaped dark blobs: long, thin, straight, solid. Returns each as
+// { cx, cy, angle (radians from the x axis, in (-PI/2, PI/2]), length,
+// thickness, fill } in the window's pixel coordinates, best first.
+// `tileW` = the expected tile width in these pixels, used only for size limits.
+export function findBars(gray, width, height, tileW) {
+  const vals = [];
+  for (let i = 0; i < gray.length; i += 3) if (gray[i] >= 0) vals.push(gray[i]);
+  if (!vals.length) return [];
+  vals.sort((a, b) => a - b);
+  const body = vals[Math.floor(vals.length * 0.85)];
+  const dark = body * 0.5;
+  const seen = new Uint8Array(gray.length);
+  const stack = new Int32Array(gray.length);
+  const bars = [];
+  for (let start = 0; start < gray.length; start++) {
+    if (seen[start] || gray[start] < 0 || gray[start] >= dark) continue;
+    // flood one dark blob, accumulating moments
+    let top = 0, n = 0, sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
+    const pts = [];
+    stack[top++] = start; seen[start] = 1;
+    while (top) {
+      const i = stack[--top], x = i % width, y = (i - x) / width;
+      n++; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; pts.push(i);
+      for (let k = 0; k < 4; k++) {
+        const nx = x + (k === 0) - (k === 1), ny = y + (k === 2) - (k === 3);
+        if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+        const j = ny * width + nx;
+        if (!seen[j] && gray[j] >= 0 && gray[j] < dark) { seen[j] = 1; stack[top++] = j; }
+      }
+    }
+    if (n < 40) continue;
+    const cx = sx / n, cy = sy / n;
+    const a = sxx / n - cx * cx, c = syy / n - cy * cy, b = sxy / n - cx * cy;
+    const angle = 0.5 * Math.atan2(2 * b, a - c);          // major axis
+    const ux = Math.cos(angle), uy = Math.sin(angle);
+    let lo = Infinity, hi = -Infinity, tlo = Infinity, thi = -Infinity;
+    for (const i of pts) {
+      const x = i % width - cx, y = (i - (i % width)) / width - cy;
+      const along = x * ux + y * uy, across = -x * uy + y * ux;
+      if (along < lo) lo = along; if (along > hi) hi = along;
+      if (across < tlo) tlo = across; if (across > thi) thi = across;
+    }
+    const length = hi - lo + 1, thickness = thi - tlo + 1, fill = n / (length * thickness);
+    if (length < 0.45 * tileW || length > 1.15 * tileW) continue;
+    if (thickness < 3 || thickness > 0.2 * tileW || length / thickness < 3.5 || fill < 0.6) continue;
+    // centre of the bar's extent, not of its mass
+    const mid = (lo + hi) / 2, tmid = (tlo + thi) / 2;
+    bars.push({ cx: cx + mid * ux - tmid * uy, cy: cy + mid * uy + tmid * ux, angle, length, thickness, fill });
+  }
+  return bars;
+}
