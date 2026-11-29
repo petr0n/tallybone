@@ -36,3 +36,24 @@ const boxes = [
   assert.strictEqual(kept.length, 2, `expected 2 kept, got ${kept.length}`);
   console.log('nms: PASS');
 }
+
+// --- which pip candidates count (scanner/index.js) --------------------------
+// index.js touches no browser API at import time, so the rule is testable here.
+{
+  const { countsAsPip, barEvidence } = await import('../index.js');
+  const at = (x, y, score) => ({ x, y, score });
+  assert.strictEqual(countsAsPip(at(64, 60, 0.55)), true, 'a faint pip well inside the tile counts');
+  assert.strictEqual(countsAsPip(at(64, 60, 0.45)), false, 'but not below the inside threshold');
+  assert.strictEqual(countsAsPip(at(10, 60, 0.7)), false, 'near the edge it needs full confidence');
+  assert.strictEqual(countsAsPip(at(10, 60, 0.9)), true);
+  assert.strictEqual(countsAsPip(at(3, 60, 0.99)), false, "beyond the tile's edge it is a neighbour's pip");
+  assert.strictEqual(countsAsPip(at(64, 253, 0.99)), false);
+  console.log('countsAsPip: PASS');
+
+  // A white 128x256 tile, with and without a black divider bar at row 128.
+  const tile = (bar) => Array.from({ length: 256 }, (_, y) =>
+    new Array(128).fill(bar && y >= 124 && y < 132 ? 15 : 235));
+  assert.ok(barEvidence(tile(true), 128).frac > 0.9, 'a divider bar is found');
+  assert.strictEqual(barEvidence(tile(false), 128).frac, 0, 'a face-down tile has none');
+  console.log('barEvidence: PASS');
+}

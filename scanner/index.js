@@ -5,11 +5,32 @@
 import { unletterboxPoint, letterboxImage } from './preprocess.js';
 import { decodeDetections } from './decode.js';
 import { nms, dedupConfidentDuplicates } from './nms.js';
-import { computeRectifyTransform, warpPerspective, barSplit, RECT_W, RECT_H } from './geometry.js';
+import { computeRectifyTransform, warpPerspective, barSplit, RECT_W, RECT_H, PAD_FRAC } from './geometry.js';
 
 // Exact production thresholds -- verified 2026-07-23 against train/predict.py.
 const TILE_IMGSZ = 640, TILE_CONF = 0.50, TILE_NMS_IOU = 0.75;
 const PIP_IMGSZ = 384, PIP_CONF = 0.85, PIP_NMS_IOU = 0.7;
+// Which pip candidates count. Measured on 140 real photos (741 tiles):
+//  - The detector scores low-contrast pips (orange/yellow on white) at 0.5-0.85,
+//    perfectly placed. Every candidate that a lower threshold wrongly let in sat
+//    at the crop's rim: a neighbouring tile's pip poking into the padding.
+//  - So: well inside the tile a pip needs only PIP_CONF_INSIDE; within
+//    PIP_EDGE_PX of the tile's edge it needs the full PIP_CONF; and a centre
+//    more than PIP_OUTSIDE_PX beyond the edge is not this tile's pip at all.
+// The result is flat across INSIDE 0.4-0.6 and EDGE 4-8px on both photo sets.
+const PIP_CONF_INSIDE = 0.5, PIP_EDGE_PX = 6, PIP_OUTSIDE_PX = 2;
+const PIP_CAND_CONF = 0.2;
+// A face-up tile always shows its divider bar. Real tiles measured >= 0.77 on
+// barEvidence(); face-down tiles, boxes and a notebook measured <= 0.49.
+const BAR_MIN = 0.6;
+
+// Is this candidate one of the tile's pips? (rectified-crop coordinates)
+export function countsAsPip(c) {
+  const pad = PAD_FRAC * RECT_W;
+  const d = Math.min(c.x - pad, RECT_W - pad - c.x, c.y - pad, RECT_H - pad - c.y);
+  if (d < -PIP_OUTSIDE_PX) return false;
+  return c.score >= (d >= PIP_EDGE_PX ? PIP_CONF_INSIDE : PIP_CONF);
+}
 
 let tileSession = null, pipSession = null;
 
@@ -64,6 +85,32 @@ async function detectTiles(imageData, canvasFactory) {
   }));
 }
 
+// How much of a divider bar is there at `splitRow`? A face-up tile always has
+// one (the 0/0 included); a face-down tile, a box, a notebook does not.
+// For each column across the middle of the tile, look for a dark run of
+// bar-like thickness near the split. Column-wise so a slightly tilted bar
+// (imprecise corners) still counts. Returns the fraction of columns with one.
+export function barEvidence(grayRows, splitRow) {
+  const h = grayRows.length, w = grayRows[0].length;
+  const all = [];
+  for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) all.push(grayRows[y][x]);
+  all.sort((a, b) => a - b);
+  const body = all[Math.floor(all.length * 0.85)];
+  const dark = body * 0.55;
+  const y0 = Math.max(0, splitRow - 14), y1 = Math.min(h - 1, splitRow + 14);
+  const x0 = Math.floor(w * 0.15), x1 = Math.ceil(w * 0.85);
+  let hit = 0;
+  for (let x = x0; x < x1; x++) {
+    let run = 0, ok = false;
+    for (let y = y0; y <= y1 + 1; y++) {
+      if (y <= y1 && grayRows[y][x] < dark) run++;
+      else { if (run >= 3 && run <= 18) ok = true; run = 0; }
+    }
+    if (ok) hit++;
+  }
+  return { frac: hit / (x1 - x0), body };
+}
+
 async function countPips(tileImageData, corners, canvasFactory) {
   const { H, layout } = computeRectifyTransform(corners);
   const rectified = warpPerspective(tileImageData, H);
@@ -77,21 +124,26 @@ async function countPips(tileImageData, corners, canvasFactory) {
     }
     grayRows.push(row);
   }
-  const { splitRow } = barSplit(grayRows);
+  const { splitRow, tier } = barSplit(grayRows);
+  const bar = barEvidence(grayRows, splitRow);
 
   const { imageData: letterboxed, params } = letterboxImage(rectified, PIP_IMGSZ, canvasFactory);
   const tensor = imageDataToTensor(letterboxed);
   const outputs = await pipSession.run({ images: tensor });
   const data = outputs.output0.data;
   const numAnchors = outputs.output0.dims[2];
-  let dets = decodeDetections(data, 5, numAnchors, PIP_CONF, 0);
-  dets = nms(dets, PIP_NMS_IOU);
+  // Decoded well below the counting threshold: greedy NMS takes the highest
+  // scores first, so the confident set is unchanged, and the weaker candidates
+  // are kept as evidence (`cands`, rectified-crop coords).
+  const cands = nms(decodeDetections(data, 5, numAnchors, PIP_CAND_CONF, 0), PIP_NMS_IOU).map((d) => {
+    const c = unletterboxPoint((d.box[0] + d.box[2]) / 2, (d.box[1] + d.box[3]) / 2, params);
+    return { x: c.x, y: c.y, r: (d.box[2] - d.box[0] + d.box[3] - d.box[1]) / 4 / params.scale, score: d.score };
+  });
 
   let first = 0, second = 0, firstConfSum = 0, secondConfSum = 0;
-  for (const d of dets) {
-    const cy = (d.box[1] + d.box[3]) / 2;
-    const backY = unletterboxPoint(0, cy, params).y; // back into rectified-crop space
-    if (backY < splitRow) { first++; firstConfSum += d.score; }
+  for (const d of cands) {
+    if (!countsAsPip(d)) continue;
+    if (d.y < splitRow) { first++; firstConfSum += d.score; }
     else { second++; secondConfSum += d.score; }
   }
   const firstConfidence = first ? firstConfSum / first : 0.9;
@@ -100,7 +152,7 @@ async function countPips(tileImageData, corners, canvasFactory) {
     first: Math.min(first, 12), second: Math.min(second, 12),
     firstConfidence, secondConfidence,
     confidence: Math.min(firstConfidence, secondConfidence),
-    layout,
+    layout, cands, splitRow, tier, bar,
   };
 }
 
@@ -112,6 +164,7 @@ export async function scanImage(imageData, canvasFactory) {
   const results = [];
   for (const tile of tiles) {
     let predicted = { first: 0, second: 0, confidence: tile.confidence };
+    let debug = null;
     if (tile.corners.length === 4) {
       const pip = await countPips(imageData, tile.corners, canvasFactory);
       predicted = {
@@ -119,8 +172,16 @@ export async function scanImage(imageData, canvasFactory) {
         firstConfidence: pip.firstConfidence, secondConfidence: pip.secondConfidence,
         confidence: tile.confidence * pip.confidence,
       };
+      debug = { cands: pip.cands, splitRow: pip.splitRow, tier: pip.tier, bar: pip.bar, tileConf: tile.confidence };
+      if (pip.bar.frac < BAR_MIN) {
+        // No divider bar. With next to no pips it is not a face-up tile -- and a
+        // phantom 0/0 would cost the player 40 points. With pips, the corners
+        // are probably off: keep the read but make Review ask about it.
+        if (pip.first + pip.second <= 1) continue;
+        predicted.confidence = Math.min(predicted.confidence, 0.5);
+      }
     }
-    results.push({ bbox: tile.bbox, corners: tile.corners, predicted });
+    results.push({ bbox: tile.bbox, corners: tile.corners, predicted, debug });
   }
   return results;
 }

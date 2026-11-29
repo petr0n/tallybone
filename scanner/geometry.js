@@ -5,7 +5,7 @@
 // exactly; changing either side without the other breaks Stage-2 pip
 // counting (the model was trained on this exact aspect ratio/padding).
 export const RECT_W = 128, RECT_H = 256;
-const PAD_FRAC = 0.06;
+export const PAD_FRAC = 0.06;
 
 function cross2d(o, a) { return o.x * a.y - o.y * a.x; }
 

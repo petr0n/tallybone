@@ -76,3 +76,13 @@ port **5199** automatically (reused if already running).
   to avoid collisions. (That persistence is correct behavior — reconnect relies on it.)
 - `vitest.config.js` isolates unit tests from the `cloudflare()` Vite plugin
   (which throws under the test runner).
+
+## Per-tile error report
+
+`node tests/accuracy/errors.mjs [labels.json] [photosDir] [out.json]` (with a dev
+server on 5199) runs every labeled photo through the real browser scanner,
+matches each read to its ground-truth tile by position, and lists every misread,
+missed and extra tile. The JSON it writes carries each tile's pip candidates
+(position + score), so a threshold or geometry idea can be simulated offline
+before touching the scanner. Use it on more than one photo set before believing
+a change.
