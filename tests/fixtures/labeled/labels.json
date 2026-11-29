@@ -9699,9 +9699,9 @@
     "tileId": "t04",
     "identity": {
      "first": 5,
-     "second": 3,
-     "display": "5/3",
-     "unorderedKey": "3-5"
+     "second": 1,
+     "display": "5/1",
+     "unorderedKey": "1-5"
     },
     "observedOrder": {
      "firstMeaning": "top",
@@ -10240,9 +10240,9 @@
     "tileId": "t05",
     "identity": {
      "first": 8,
-     "second": 8,
-     "display": "8/8",
-     "unorderedKey": "8-8"
+     "second": 7,
+     "display": "8/7",
+     "unorderedKey": "7-8"
     },
     "observedOrder": {
      "firstMeaning": "top",
@@ -11919,10 +11919,10 @@
    {
     "tileId": "t07",
     "identity": {
-     "first": 12,
-     "second": 2,
-     "display": "12/2",
-     "unorderedKey": "2-12"
+     "first": 8,
+     "second": 0,
+     "display": "8/0",
+     "unorderedKey": "0-8"
     },
     "observedOrder": {
      "firstMeaning": "left",
@@ -13697,10 +13697,10 @@
    {
     "tileId": "t04",
     "identity": {
-     "first": 2,
+     "first": 1,
      "second": 8,
-     "display": "2/8",
-     "unorderedKey": "2-8"
+     "display": "1/8",
+     "unorderedKey": "1-8"
     },
     "observedOrder": {
      "firstMeaning": "left",
@@ -14451,10 +14451,10 @@
    {
     "tileId": "t07",
     "identity": {
-     "first": 7,
+     "first": 6,
      "second": 1,
-     "display": "7/1",
-     "unorderedKey": "1-7"
+     "display": "6/1",
+     "unorderedKey": "1-6"
     },
     "observedOrder": {
      "firstMeaning": "top",
@@ -16663,10 +16663,10 @@
    {
     "tileId": "t03",
     "identity": {
-     "first": 7,
+     "first": 5,
      "second": 4,
-     "display": "7/4",
-     "unorderedKey": "4-7"
+     "display": "5/4",
+     "unorderedKey": "4-5"
     },
     "observedOrder": {
      "firstMeaning": "top",
