@@ -23,6 +23,11 @@ const PIP_CAND_CONF = 0.2;
 // A face-up tile always shows its divider bar. Real tiles measured >= 0.77 on
 // barEvidence(); face-down tiles, boxes and a notebook measured <= 0.49.
 const BAR_MIN = 0.6;
+// No trace of a bar at all, and only a few pips: background the tile model took
+// for a tile. A woven diamond-pattern cloth produced 31 of these in 146 outside
+// photos (bar <= 0.18, at most 4 "pips"); real tiles whose bar was only partly
+// found measured >= 0.33 across all three photo sets.
+const BAR_NONE = 0.25, PHANTOM_MAX_PIPS = 4;
 
 // Is this candidate one of the tile's pips? (rectified-crop coordinates)
 export function countsAsPip(c) {
@@ -205,6 +210,7 @@ export async function scanImage(imageData, canvasFactory) {
         // phantom 0/0 would cost the player 40 points. With pips, the corners
         // are probably off: keep the read but make Review ask about it.
         if (pip.first + pip.second <= 1) continue;
+        if (pip.bar.frac < BAR_NONE && pip.first + pip.second <= PHANTOM_MAX_PIPS) continue;
         predicted.confidence = Math.min(predicted.confidence, 0.5);
       }
       if (quadLooksOff(pip.bars)) predicted.confidence = Math.min(predicted.confidence, 0.5);

@@ -52,6 +52,25 @@ accuracy before deployment; a numeric kill-gate up front) are
 touching scanner accuracy. This repo carries the *shipped* scanner (`scanner/` +
 the ONNX weights), not the training/eval pipeline.
 
+**Scanner dead ends — measured, do NOT retry or propose them** (numbers are on
+the corrected labels: corpus 767/790 halves, hand-scans 679/692 at the time):
+
+- **Retraining the tile model on more synthetic touching-tile data.** Tried three
+  ways (`touch3`, `touch_dilute` fresh-from-base, `touch_dilute_ft` gentle
+  fine-tune, 2026-11-29). Every one trades corpus accuracy for tight-pack
+  accuracy; the last lost 10–16 corpus halves at every checkpoint. Full table in
+  `docs/build-plan-v2.md` §M1 (scanner repo). Changing touch-frac, lr, epochs or
+  fresh-vs-fine-tune is the same experiment again.
+- **A fixed-template pip-lattice decoder** in place of counting detections —
+  worse (95.76% per-half).
+- **Rebuilding the tile outline from the divider bar** — three variants, flat or
+  worse (bar length/width ratio varies 0.69–1.0 by set; a rebuilt rectangle loses
+  perspective). Only the *disagreement flag* (`quadLooksOff`) shipped.
+
+What remains wrong is the pose model's outline on real photos. Further work has
+to change the training signal (real-photo corner labels, a different head or
+loss), not the synthetic mix or post-processing of the same quad.
+
 ---
 
 ## One Goal
