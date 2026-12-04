@@ -71,6 +71,17 @@ What remains wrong is the pose model's outline on real photos. Further work has
 to change the training signal (real-photo corner labels, a different head or
 loss), not the synthetic mix or post-processing of the same quad.
 
+**That lever is now shipped (2026-12-04).** The live `tile.onnx` is
+`runs/pose/real_sam_ft/weights/last_int8.onnx` from the scanner repo — the pose
+model fine-tuned on SAM-fitted corner labels for the 140 real photos (sha256
+`6c9f5c69…`; the July model it replaced, `408e4abd…`, is still at
+`app/public/models/tile.onnx` there, for rollback). Because those 140 photos are
+now training data, corpus and hand-scan scores for this model are flattered. The
+independent test is the **outside set**: 146 photos from Roboflow's "Double twelve
+dominoes" (CC BY 4.0), unpacked at `eval/roboflow-d12/` in the scanner repo and
+scored by `tests/accuracy/halfboxes.mjs` — 1214 → 1217/1242 labelled halves,
+exact pip totals 128 → 131/146, extra reads 2 → 0. Never train on that set.
+
 ---
 
 ## One Goal
